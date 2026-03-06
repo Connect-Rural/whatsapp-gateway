@@ -1,5 +1,6 @@
 package com.crdev.whatsapp_gateway.business.webhook;
 
+import com.crdev.whatsapp_gateway.app.message.dto.request.SendMessageRequest;
 import com.crdev.whatsapp_gateway.app.webhook.dto.request.WhatsappMessageDto;
 import com.crdev.whatsapp_gateway.app.webhook.dto.request.WhatsappStatusDto;
 import com.crdev.whatsapp_gateway.business.message.MessageLogService;
@@ -16,8 +17,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 
 @Slf4j
@@ -37,7 +36,8 @@ public class WhatsappWebhookService {
             return;
         }
 
-        log.info("[WhatsApp] Mensaje recibido - tenant: {}, de: {}, tipo: {}", tenant.getTenantKey(), message.getFrom(), message.getType());
+        String from = normalizePhoneNumber(message.getFrom());
+        log.info("[WhatsApp] Mensaje recibido - tenant: {}, de: {}, tipo: {}", tenant.getTenantKey(), from, message.getType());
 
         senderService.markAsRead(tenant, message.getId());
 
@@ -45,12 +45,12 @@ public class WhatsappWebhookService {
         String content = extractContent(message);
 
         messageLogService.save(tenant.getTenantKey(), MessageDirection.INBOUND,
-                message.getFrom(), tenant.getPhoneNumberId(), type, content,
+                from, tenant.getPhoneNumberId(), type, content,
                 message.getId(), MessageStatus.RECEIVED);
 
         GatewayMessageDto gatewayMessage = GatewayMessageDto.builder()
                 .id(message.getId())
-                .from(message.getFrom())
+                .from(from)
                 .type(message.getType())
                 .text(message.getText() != null ? message.getText().getBody() : null)
                 .receivedAt(nowIso())
@@ -63,6 +63,8 @@ public class WhatsappWebhookService {
                 .timestamp(nowIso())
                 .message(gatewayMessage)
                 .build());
+
+        sendWelcomeMessage(tenant, from);
     }
 
     public void processStatus(TenantEntity tenant, WhatsappStatusDto status) {
@@ -91,6 +93,34 @@ public class WhatsappWebhookService {
         } catch (IllegalArgumentException e) {
             return MessageType.TEXT;
         }
+    }
+
+    private void sendWelcomeMessage(TenantEntity tenant, String to) {
+        try {
+            SendMessageRequest request = new SendMessageRequest();
+            request.setTo(to);
+            request.setType(MessageType.TEXT);
+            request.setText("Bienvenido a " + tenant.getName());
+
+            String waMessageId = senderService.send(tenant, request);
+
+            messageLogService.save(tenant.getTenantKey(), MessageDirection.OUTBOUND,
+                    tenant.getPhoneNumberId(), to, MessageType.TEXT,
+                    request.getText(), waMessageId, MessageStatus.SENT);
+
+            log.info("[WhatsApp] Bienvenida enviada a {} - tenant: {}", to, tenant.getTenantKey());
+        } catch (Exception e) {
+            log.warn("[WhatsApp] No se pudo enviar bienvenida a {} - tenant: {}: {}", to, tenant.getTenantKey(), e.getMessage());
+        }
+    }
+
+    // México: WhatsApp envía el 'from' con formato legacy 521XXXXXXXXXX (13 dígitos).
+    // La API de envío requiere 52XXXXXXXXXX (12 dígitos). Se elimina el '1' intermedio.
+    private String normalizePhoneNumber(String phone) {
+        if (phone != null && phone.startsWith("521") && phone.length() == 13) {
+            return "52" + phone.substring(3);
+        }
+        return phone;
     }
 
     private String extractContent(WhatsappMessageDto message) {
