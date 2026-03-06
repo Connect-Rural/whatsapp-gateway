@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx skills:*)",
+      "Bash(xargs grep -l \"auth\\\\|Auth\\\\|Jwt\\\\|JWT\\\\|UserService\\\\|UserEntity\\\\|AuthenticationManager\")"
+    ]
+  }
+}
