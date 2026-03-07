@@ -1,6 +1,5 @@
 package com.crdev.whatsapp_gateway.business.webhook;
 
-import com.crdev.whatsapp_gateway.app.message.dto.request.SendMessageRequest;
 import com.crdev.whatsapp_gateway.app.webhook.dto.request.WhatsappMessageDto;
 import com.crdev.whatsapp_gateway.app.webhook.dto.request.WhatsappStatusDto;
 import com.crdev.whatsapp_gateway.business.message.MessageLogService;
@@ -64,7 +63,6 @@ public class WhatsappWebhookService {
                 .message(gatewayMessage)
                 .build());
 
-        sendWelcomeMessage(tenant, from);
     }
 
     public void processStatus(TenantEntity tenant, WhatsappStatusDto status) {
@@ -92,25 +90,6 @@ public class WhatsappWebhookService {
             return MessageType.valueOf(type.toUpperCase());
         } catch (IllegalArgumentException e) {
             return MessageType.TEXT;
-        }
-    }
-
-    private void sendWelcomeMessage(TenantEntity tenant, String to) {
-        try {
-            SendMessageRequest request = new SendMessageRequest();
-            request.setTo(to);
-            request.setType(MessageType.TEXT);
-            request.setText("Bienvenido a " + tenant.getName());
-
-            String waMessageId = senderService.send(tenant, request);
-
-            messageLogService.save(tenant.getTenantKey(), MessageDirection.OUTBOUND,
-                    tenant.getPhoneNumberId(), to, MessageType.TEXT,
-                    request.getText(), waMessageId, MessageStatus.SENT);
-
-            log.info("[WhatsApp] Bienvenida enviada a {} - tenant: {}", to, tenant.getTenantKey());
-        } catch (Exception e) {
-            log.warn("[WhatsApp] No se pudo enviar bienvenida a {} - tenant: {}: {}", to, tenant.getTenantKey(), e.getMessage());
         }
     }
 

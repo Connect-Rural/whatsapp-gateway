@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 ## Commands
 
 ```bash
@@ -18,7 +20,17 @@ mvn test -Dtest=ClassName   # Run a single test class
 docker-compose up --build   # Build and start (app + postgres + rabbitmq)
 ```
 
-Environment variables required locally (see `.env.example`): `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`.
+Environment variables required locally (see `.env.example`):
+
+| Variable | Required | Default |
+|---|---|---|
+| `DATABASE_URL` | Yes | — |
+| `DATABASE_USER` | Yes | — |
+| `DATABASE_PASSWORD` | Yes | — |
+| `RABBITMQ_URL` | No | `amqp://guest:guest@localhost/` |
+| `WHATSAPP_API_BASE_URL` | No | `https://graph.facebook.com` |
+| `WHATSAPP_API_VERSION` | No | `v20.0` |
+| `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | No | `dev-verify-token` |
 
 `DATABASE_URL` must point to the `cr-development` database: `jdbc:postgresql://localhost:5432/cr-development`. All tables live in the `whatsapp_gateway` schema within that database.
 
@@ -34,7 +46,7 @@ whatsapp-gateway/
 │   │   ├── tenant/         ← TenantController + DTOs
 │   │   ├── webhook/        ← WhatsappWebhookController + Meta payload DTOs
 │   │   ├── message/        ← MessageController + DTOs
-│   │   └── exceptions/     ← GlobalExceptionHandler
+│   │   └── exceptions/     ← GlobalExceptionHandler, ApiErrorResponse (Swagger error schema)
 │   ├── business/
 │   │   ├── tenant/         ← TenantService, mapper/, usecases/
 │   │   ├── webhook/        ← WhatsappWebhookService, WhatsappMessageSenderService, usecases/
@@ -45,9 +57,10 @@ whatsapp-gateway/
 │   │   ├── tenant/         ← TenantEntity, TenantRepository
 │   │   └── message/        ← MessageLogEntity, MessageLogRepository, enums
 │   └── config/
-│       ├── SecurityConfig.java   ← todos los endpoints públicos (sin JWT)
 │       ├── RabbitMQConfig.java
-│       └── CorsConfig.java
+│       ├── CorsConfig.java
+│       ├── RestClientConfig.java ← HTTP client beans for Meta API calls
+│       └── OpenApiConfig.java   ← Swagger/OpenAPI metadata (title, description, servers)
 ├── src/main/resources/
 │   ├── application.properties
 │   └── db/changelog/
@@ -59,7 +72,7 @@ whatsapp-gateway/
 
 ## Architecture
 
-**Stack**: Spring Boot 3.5 · Java 21 · PostgreSQL · Liquibase · RabbitMQ · Spring Retry · Lombok
+**Stack**: Spring Boot 3.5 · Java 21 · PostgreSQL · Liquibase · RabbitMQ · Spring Retry · Lombok · springdoc-openapi 2.8.6
 
 Same **3-layer architecture** as connect-rural-api:
 
@@ -73,9 +86,7 @@ com.crdev.whatsapp_gateway/
 
 ## Security
 
-Todos los endpoints son **públicos** por ahora. La autenticación/autorización será responsabilidad de un microservicio externo (API Gateway).
-
-`SecurityConfig` solo deshabilita CSRF y configura sesiones stateless con `anyRequest().permitAll()`.
+All endpoints are public. Authentication/authorization is delegated to an external API Gateway microservice. Spring Security is configured inline in `WhatsappGatewayApplication` (no separate `SecurityConfig.java`) — CSRF disabled, stateless sessions, `anyRequest().permitAll()`.
 
 ## Tenant appKey
 
@@ -90,9 +101,11 @@ The `appKey` is NOT stored as a separate column — it is derived from `tenantKe
 
 ## Multi-tenant Webhook
 
-Each tenant gets its own webhook URL: `GET/POST /api/webhook/whatsapp/{tenantKey}`
+El webhook de Meta es un único endpoint global: `GET/POST /api/webhook/whatsapp`
 
-The tenant registers this URL in their Meta Developer Console (once). The gateway validates using the tenant's own `verify_token` stored in DB.
+Meta envía todos los eventos de todas las cuentas a esta URL. El tenant se resuelve internamente por `phone_number_id` del payload (campo `metadata.phone_number_id`). La verificación usa el token global `WHATSAPP_WEBHOOK_VERIFY_TOKEN`.
+
+El tenant NO tiene su propia URL de webhook — todos comparten el mismo endpoint.
 
 ## Message Flow
 
@@ -135,6 +148,15 @@ Per-tenant config via `allowedMessageTypes` list. Gateway validates before sendi
 - All entities declare `schema = "whatsapp_gateway"` in `@Table` / `@CollectionTable`
 - Liquibase properties: `default-schema=whatsapp_gateway`, `liquibase-schema=whatsapp_gateway`
 - Hibernate property: `hibernate.default_schema=whatsapp_gateway`
+
+## API Documentation (Swagger)
+
+- Swagger UI: `http://localhost:8081/swagger-ui.html`
+- OpenAPI JSON: `http://localhost:8081/v3/api-docs`
+- Dependency: `springdoc-openapi-starter-webmvc-ui:2.8.6`
+- All controllers use `@Tag`, `@Operation`, `@ApiResponse`, `@Parameter`.
+- All request/response DTOs use `@Schema` with `description` and `example`.
+- `ApiErrorResponse` record in `app/exceptions/` is the shared schema for all error responses.
 
 ## Key Conventions (same as connect-rural-api)
 
