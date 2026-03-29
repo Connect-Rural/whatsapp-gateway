@@ -6,5 +6,11 @@ public enum NodeType {
     /** Evaluates a boolean condition; routes to true/false branch. */
     CONDITION,
     /** Executes an action (e.g. send a WhatsApp message). */
-    ACTION
+    ACTION,
+    /**
+     * Pauses the workflow and waits for the user's next message.
+     * The workflow resumes at the node connected after this one
+     * when the user sends another message.
+     */
+    WAIT_FOR_INPUT
 }

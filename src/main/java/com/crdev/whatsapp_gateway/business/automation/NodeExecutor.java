@@ -43,9 +43,10 @@ public class NodeExecutor {
         log.debug("[NodeExecutor] Executing node {} type={}", node.getNodeKey(), node.getType());
 
         return switch (node.getType()) {
-            case TRIGGER   -> nextUnconditional(node.getNodeKey());
-            case CONDITION -> executeCondition(node, ctx);
-            case ACTION    -> executeAction(node, ctx);
+            case TRIGGER       -> nextUnconditional(node.getNodeKey());
+            case CONDITION     -> executeCondition(node, ctx);
+            case ACTION        -> executeAction(node, ctx);
+            case WAIT_FOR_INPUT -> Optional.empty(); // signals WorkflowExecutor to persist state and pause
         };
     }
 

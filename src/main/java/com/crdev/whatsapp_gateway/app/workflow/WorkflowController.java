@@ -8,6 +8,7 @@ import com.crdev.whatsapp_gateway.business.automation.usecases.DeleteWorkflowUse
 import com.crdev.whatsapp_gateway.business.automation.usecases.GetWorkflowByKeyUseCase;
 import com.crdev.whatsapp_gateway.business.automation.usecases.GetWorkflowsByTenantUseCase;
 import com.crdev.whatsapp_gateway.business.automation.usecases.SetWorkflowActiveUseCase;
+import com.crdev.whatsapp_gateway.business.automation.usecases.UpdateWorkflowUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -40,6 +42,7 @@ import java.util.UUID;
 public class WorkflowController {
 
     private final CreateWorkflowUseCase createWorkflowUseCase;
+    private final UpdateWorkflowUseCase updateWorkflowUseCase;
     private final GetWorkflowByKeyUseCase getWorkflowByKeyUseCase;
     private final GetWorkflowsByTenantUseCase getWorkflowsByTenantUseCase;
     private final SetWorkflowActiveUseCase setWorkflowActiveUseCase;
@@ -79,6 +82,30 @@ public class WorkflowController {
             @Parameter(description = "UUID del tenant", example = "550e8400-e29b-41d4-a716-446655440000", required = true)
             @RequestParam UUID tenantKey) {
         return ResponseEntity.ok(getWorkflowsByTenantUseCase.execute(tenantKey));
+    }
+
+    @Operation(
+            summary = "Actualizar workflow",
+            description = "Reemplaza el grafo completo del workflow (nodos y aristas) manteniendo el mismo workflowKey y tenant. " +
+                    "Todos los nodos y aristas anteriores son eliminados y recreados a partir del nuevo request."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Workflow actualizado",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = WorkflowResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Workflow no encontrado",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiErrorResponse.class)))
+    })
+    @PutMapping("/{workflowKey}")
+    public ResponseEntity<WorkflowResponse> update(
+            @Parameter(description = "UUID del workflow", example = "3fa85f64-5717-4562-b3fc-2c963f66afa6")
+            @PathVariable UUID workflowKey,
+            @Valid @RequestBody CreateWorkflowRequest request) {
+        return ResponseEntity.ok(updateWorkflowUseCase.execute(workflowKey, request));
     }
 
     @Operation(summary = "Obtener workflow por key", description = "Retorna el workflow completo con sus nodos y aristas.")
